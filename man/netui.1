@@ -1,0 +1,79 @@
+.\" SPDX-License-Identifier: 0BSD
+.Dd December 16, 2026
+.Dt NETUI 1
+.Os Curve Linux
+.Sh NAME
+.Nm netui
+.Nd ncursesw network manager TUI for Curve Linux
+.Sh SYNOPSIS
+.Nm
+.Op Cm connect | status | hostname
+.Nm
+.Op Fl h | -help | Fl V | -version
+.Sh DESCRIPTION
+.Nm
+provides a full-screen
+.Xr ncurses 3
+interface modeled on
+.Ic nmtui
+for managing Wi-Fi and Ethernet networking on Curve Linux using
+.Xr wpa_supplicant 8 ,
+.Xr dhcpcd 8 ,
+and Linux rfkill.
+.Pp
+When invoked without arguments,
+.Nm
+displays a menu offering:
+.Bl -bullet -compact
+.It
+Activate a Wi-Fi connection (scan SSIDs, view signal bars, band, and
+WPA3/WPA2/Open security, enter passphrases with a Show Password toggle,
+connect, disconnect, or forget saved profiles).
+.It
+Interfaces & IP status (inspect Ethernet and Wi-Fi link state, MAC,
+IPv4/IPv6 addresses, gateway, DNS, toggle Wi-Fi rfkill radio, and renew
+DHCP leases via
+.Xr dhcpcd 8 ) .
+.It
+Set system hostname (updates
+.Pa /etc/hostname
+and the running kernel hostname).
+.El
+.Sh KEYBINDINGS
+.Bl -tag -width "Up / Down" -compact
+.It Cm Up / Down / j / k
+Move selection.
+.It Cm Tab
+Cycle focus in dialogs and menus.
+.It Cm Enter
+Select item or confirm dialog.
+.It Cm r
+Rescan Wi-Fi networks or refresh interface state.
+.It Cm d
+Disconnect Wi-Fi or trigger DHCP renew in status view.
+.It Cm f
+Forget selected saved Wi-Fi profile.
+.It Cm w / t
+Toggle Wi-Fi rfkill radio.
+.It Cm Esc / q
+Return to previous screen or quit.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width "CURVENET_WPA_CTRL_DIR" -compact
+.It Ev CURVENET_WPA_CTRL_DIR
+Override the
+.Xr wpa_supplicant 8
+control socket directory (default
+.Pa /run/wpa_supplicant ) .
+.It Ev CURVENET_WPA_CONF
+Override the configuration path (default
+.Pa /etc/wpa_supplicant/wpa_supplicant.conf ) .
+.El
+.Sh SEE ALSO
+.Xr bttui 1 ,
+.Xr curvebt 1 ,
+.Xr curvenet 1 ,
+.Xr dhcpcd 8 ,
+.Xr wpa_supplicant 8
+.Sh AUTHORS
+.An buhflipexplode Aq Mt buhflipexplode@proton.me

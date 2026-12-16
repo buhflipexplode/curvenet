@@ -1,0 +1,77 @@
+.\" SPDX-License-Identifier: 0BSD
+.Dd December 16, 2026
+.Dt BTTUI 1
+.Os Curve Linux
+.Sh NAME
+.Nm bttui
+.Nd ncursesw Bluetooth manager TUI for Curve Linux
+.Sh SYNOPSIS
+.Nm
+.Op Fl h | -help | Fl V | -version
+.Sh DESCRIPTION
+.Nm
+is a full-screen
+.Xr ncurses 3
+Bluetooth manager for Curve Linux modeled on
+.Ic nmtui
+and
+.Ic blueman .
+It implements two backends automatically:
+.Bl -bullet -compact
+.It
+Pure-core 0BSD Linux kernel
+.Dv AF_BLUETOOTH
+HCI Management socket + rfkill + L2CAP/HIDP backend (works in permissive
+core with zero GPL BlueZ installed for power, discovery, pairing, and
+HID input devices).
+.It
+Automatic BlueZ backend whenever
+.Pa /usr/bin/bluetoothctl
+and
+.Ic bluetoothd
+are active from extra (enabling one-press A2DP/HFP PipeWire audio
+connections).
+.El
+.Sh KEYBINDINGS
+.Bl -tag -width "Up / Down" -compact
+.It Cm Up / Down / j / k
+Select a Bluetooth device.
+.It Cm Enter
+Open device action menu (Connect/Disconnect, Pair, Trust/Untrust, Remove).
+.It Cm p
+Toggle adapter power (automatically unblocks Bluetooth rfkill on power-on).
+.It Cm b
+Toggle adapter pairable/bondable mode.
+.It Cm v
+Toggle adapter discoverable mode.
+.It Cm s
+Start or stop device scanning.
+.It Cm a
+Cycle Bluetooth adapters when multiple controllers are present.
+.It Cm r
+Refresh adapter and device list.
+.It Cm Esc / q
+Quit
+.Nm .
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width "CURVEBT_BLUETOOTHCTL" -compact
+.It Ev CURVEBT_BACKEND
+Force backend selection:
+.Cm auto
+(default),
+.Cm kernel ,
+or
+.Cm bluez .
+.It Ev CURVEBT_MGMT_SOCK
+Override the HCI Management socket path for testing.
+.It Ev CURVEBT_BLUETOOTHCTL
+Override the path to
+.Ic bluetoothctl .
+.El
+.Sh SEE ALSO
+.Xr curvebt 1 ,
+.Xr curvenet 1 ,
+.Xr netui 1
+.Sh AUTHORS
+.An buhflipexplode Aq Mt buhflipexplode@proton.me

@@ -1,0 +1,76 @@
+.\" SPDX-License-Identifier: 0BSD
+.Dd December 16, 2026
+.Dt CURVENET 1
+.Os Curve Linux
+.Sh NAME
+.Nm curvenet
+.Nd command-line network manager for Curve Linux
+.Sh SYNOPSIS
+.Nm
+.Cm status
+.Nm
+.Cm wifi list
+.Op Ar iface
+.Nm
+.Cm wifi connect
+.Ar ssid
+.Op Ar passphrase
+.Op Fl -iface Ar iface
+.Nm
+.Cm wifi disconnect
+.Op Ar iface
+.Nm
+.Cm wifi forget
+.Ar ssid
+.Op Ar iface
+.Nm
+.Cm radio
+.Op Cm wifi | bt
+.Op Cm on | off
+.Nm
+.Cm hostname
+.Op Ar new-hostname
+.Nm
+.Op Fl h | -help | Fl V | -version
+.Sh DESCRIPTION
+.Nm
+is a 0BSD command-line interface for managing Ethernet, Wi-Fi, rfkill
+radios, and system hostname on Curve Linux.
+It communicates directly with
+.Xr wpa_supplicant 8
+over its UNIX control socket and triggers
+.Xr dhcpcd 8
+when activating wireless connections as root.
+.Sh COMMANDS
+.Bl -tag -width "wifi disconnect [iface]"
+.It Cm status
+Display hostname, default gateway, DNS servers, rfkill radio state,
+and all network interfaces from
+.Pa /sys/class/net .
+.It Cm wifi list Op Ar iface
+Trigger a scan and list visible Wi-Fi networks with signal strength,
+frequency, security type, and connection/saved status.
+.It Cm wifi connect Ar ssid Op Ar passphrase Op Fl -iface Ar iface
+Save and associate with
+.Ar ssid
+(automatically configuring WPA3-SAE, WPA2-PSK, or Open key management).
+.It Cm wifi disconnect Op Ar iface
+Disconnect the active Wi-Fi interface.
+.It Cm wifi forget Ar ssid Op Ar iface
+Remove saved profiles matching
+.Ar ssid
+and save configuration.
+.It Cm radio Op Cm wifi | bt Op Cm on | off
+Inspect or toggle Wi-Fi or Bluetooth rfkill state via
+.Pa /dev/rfkill .
+.It Cm hostname Op Ar new-hostname
+Show or update the system hostname.
+.El
+.Sh SEE ALSO
+.Xr bttui 1 ,
+.Xr curvebt 1 ,
+.Xr netui 1 ,
+.Xr dhcpcd 8 ,
+.Xr wpa_supplicant 8
+.Sh AUTHORS
+.An buhflipexplode Aq Mt buhflipexplode@proton.me

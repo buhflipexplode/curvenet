@@ -1,0 +1,66 @@
+.\" SPDX-License-Identifier: 0BSD
+.Dd December 16, 2026
+.Dt CURVEBT 1
+.Os Curve Linux
+.Sh NAME
+.Nm curvebt
+.Nd dual-backend command-line Bluetooth manager for Curve Linux
+.Sh SYNOPSIS
+.Nm
+.Cm status
+.Nm
+.Cm power Cm on | off
+.Nm
+.Cm scan
+.Op Ar seconds
+.Nm
+.Cm devices
+.Nm
+.Cm pair Ar mac
+.Nm
+.Cm trust Ar mac
+.Nm
+.Cm connect Ar mac
+.Nm
+.Cm disconnect Ar mac
+.Nm
+.Cm remove Ar mac
+.Nm
+.Op Fl h | -help | Fl V | -version
+.Sh DESCRIPTION
+.Nm
+is a 0BSD command-line Bluetooth manager for Curve Linux.
+It automatically delegates to BlueZ when
+.Ic bluetoothd
+and
+.Pa /usr/bin/bluetoothctl
+are active, and falls back seamlessly to its built-in 0BSD Linux kernel
+.Dv AF_BLUETOOTH
+HCI Management and L2CAP/HIDP backend when running in pure Curve core.
+.Sh COMMANDS
+.Bl -tag -width "disconnect mac"
+.It Cm status
+Show active backend, rfkill state, and Bluetooth controllers.
+.It Cm power Cm on | off
+Power the active adapter on (unblocking Bluetooth rfkill) or off.
+.It Cm scan Op Ar seconds
+Scan for nearby BR/EDR and BLE devices (default 5 seconds).
+.It Cm devices
+List known and discovered devices with type tags, RSSI, and status flags.
+.It Cm pair Ar mac
+Pair with a Bluetooth device (prompting for PIN or passkey confirmation).
+.It Cm trust Ar mac
+Mark a device as trusted for automatic reconnection.
+.It Cm connect Ar mac
+Connect to a paired Bluetooth device.
+.It Cm disconnect Ar mac
+Disconnect a connected Bluetooth device.
+.It Cm remove Ar mac
+Unpair and remove a Bluetooth device.
+.El
+.Sh SEE ALSO
+.Xr bttui 1 ,
+.Xr curvenet 1 ,
+.Xr netui 1
+.Sh AUTHORS
+.An buhflipexplode Aq Mt buhflipexplode@proton.me
