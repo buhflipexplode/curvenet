@@ -25,14 +25,27 @@ void tui_init(void)
 
 	if (has_colors()) {
 		start_color();
-		init_pair(CP_DESKTOP,   COLOR_WHITE, COLOR_BLUE);
-		init_pair(CP_DIALOG,    COLOR_BLACK, COLOR_WHITE);
-		init_pair(CP_TITLE,     COLOR_BLUE,  COLOR_WHITE);
-		init_pair(CP_HIGHLIGHT, COLOR_WHITE, COLOR_BLUE);
-		init_pair(CP_GOOD,      COLOR_GREEN, COLOR_WHITE);
-		init_pair(CP_WARN,      COLOR_RED,   COLOR_WHITE);
-		init_pair(CP_FOOTER,    COLOR_BLACK, COLOR_CYAN);
-		init_pair(CP_INPUT,     COLOR_WHITE, COLOR_BLUE);
+		if (COLORS >= 256) {
+			/* Curve Linux #EA8383 rose (xterm 210) + warm charcoal (233) */
+			init_pair(CP_DESKTOP,   255, 233);
+			init_pair(CP_DIALOG,    COLOR_BLACK, COLOR_WHITE);
+			init_pair(CP_TITLE,     210, COLOR_WHITE);
+			init_pair(CP_HIGHLIGHT, COLOR_BLACK, 210);
+			init_pair(CP_GOOD,      COLOR_GREEN, COLOR_WHITE);
+			init_pair(CP_WARN,      COLOR_RED,   COLOR_WHITE);
+			init_pair(CP_FOOTER,    COLOR_BLACK, 210);
+			init_pair(CP_INPUT,     COLOR_WHITE, 52);
+		} else {
+			/* 8-color Linux TTY fallback: warm red/rose + charcoal, zero blue */
+			init_pair(CP_DESKTOP,   COLOR_WHITE, COLOR_BLACK);
+			init_pair(CP_DIALOG,    COLOR_BLACK, COLOR_WHITE);
+			init_pair(CP_TITLE,     COLOR_RED,   COLOR_WHITE);
+			init_pair(CP_HIGHLIGHT, COLOR_WHITE, COLOR_RED);
+			init_pair(CP_GOOD,      COLOR_GREEN, COLOR_WHITE);
+			init_pair(CP_WARN,      COLOR_RED,   COLOR_WHITE);
+			init_pair(CP_FOOTER,    COLOR_WHITE, COLOR_RED);
+			init_pair(CP_INPUT,     COLOR_WHITE, COLOR_RED);
+		}
 	}
 }
 
