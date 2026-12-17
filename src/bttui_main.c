@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BTTUI_VERSION "0.1.0"
+#define BTTUI_VERSION "0.2.0"
 
 static volatile sig_atomic_t g_quit = 0;
 

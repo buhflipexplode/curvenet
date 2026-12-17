@@ -1,5 +1,5 @@
 .\" SPDX-License-Identifier: 0BSD
-.Dd December 16, 2026
+.Dd December 17, 2026
 .Dt CURVENET 1
 .Os Curve Linux
 .Sh NAME
@@ -27,6 +27,9 @@
 .Cm radio
 .Op Cm wifi | bt
 .Op Cm on | off
+.Nm
+.Cm firewall
+.Op Cm status | enable | disable | allow-ssh | deny-ssh
 .Nm
 .Cm hostname
 .Op Ar new-hostname
@@ -63,6 +66,16 @@ and save configuration.
 .It Cm radio Op Cm wifi | bt Op Cm on | off
 Inspect or toggle Wi-Fi or Bluetooth rfkill state via
 .Pa /dev/rfkill .
+.It Cm firewall Op Cm status | enable | disable | allow-ssh | deny-ssh
+Inspect or toggle the
+.Xr nftables 8
+host firewall
+.Pq table Cm inet curve_firewall
+and runit
+.Cm nftables
+service, or manage the
+.Pa /etc/nftables.d/20-ssh.nft
+inbound SSH (tcp/22) drop-in rule.
 .It Cm hostname Op Ar new-hostname
 Show or update the system hostname.
 .El

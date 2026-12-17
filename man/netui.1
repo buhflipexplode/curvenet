@@ -1,5 +1,5 @@
 .\" SPDX-License-Identifier: 0BSD
-.Dd December 16, 2026
+.Dd December 17, 2026
 .Dt NETUI 1
 .Os Curve Linux
 .Sh NAME
@@ -7,7 +7,7 @@
 .Nd ncursesw network manager TUI for Curve Linux
 .Sh SYNOPSIS
 .Nm
-.Op Cm connect | status | hostname
+.Op Cm connect | status | hostname | firewall
 .Nm
 .Op Fl h | -help | Fl V | -version
 .Sh DESCRIPTION
@@ -38,6 +38,12 @@ DHCP leases via
 Set system hostname (updates
 .Pa /etc/hostname
 and the running kernel hostname).
+.It
+Firewall & SSH settings (view
+.Xr nftables 8
+status, toggle the
+.Cm inet curve_firewall
+profile, and allow or deny inbound SSH on tcp/22).
 .El
 .Sh KEYBINDINGS
 .Bl -tag -width "Up / Down" -compact
@@ -52,7 +58,10 @@ Rescan Wi-Fi networks or refresh interface state.
 .It Cm d
 Disconnect Wi-Fi or trigger DHCP renew in status view.
 .It Cm f
-Forget selected saved Wi-Fi profile.
+Toggle host firewall (main menu / interfaces / firewall screen) or forget
+selected saved Wi-Fi profile (Wi-Fi screen).
+.It Cm S
+Toggle inbound SSH (tcp/22) firewall rule.
 .It Cm w / t
 Toggle Wi-Fi rfkill radio.
 .It Cm Esc / q

@@ -16,7 +16,7 @@ NCURSES_LIBS != pkg-config --libs ncursesw 2>/dev/null || echo "-lncursesw"
 
 ALL_CFLAGS = $(CFLAGS) $(WARN_CFLAGS)
 
-OBJS_NET_COMMON = src/rfkill.o src/net_sys.o src/wpa_ctrl.o
+OBJS_NET_COMMON = src/rfkill.o src/net_sys.o src/wpa_ctrl.o src/firewall.o
 OBJS_BT_COMMON  = src/rfkill.o src/bt_mgmt.o src/bt_backend.o
 OBJS_TUI_COMMON = src/tui_common.o
 
@@ -35,6 +35,9 @@ src/net_sys.o: src/net_sys.c src/net_sys.h src/rfkill.h
 src/wpa_ctrl.o: src/wpa_ctrl.c src/wpa_ctrl.h
 	$(CC) $(ALL_CFLAGS) -c -o $@ src/wpa_ctrl.c
 
+src/firewall.o: src/firewall.c src/firewall.h
+	$(CC) $(ALL_CFLAGS) -c -o $@ src/firewall.c
+
 src/bt_mgmt.o: src/bt_mgmt.c src/bt_mgmt.h src/rfkill.h
 	$(CC) $(ALL_CFLAGS) -c -o $@ src/bt_mgmt.c
 
@@ -44,10 +47,10 @@ src/bt_backend.o: src/bt_backend.c src/bt_backend.h src/bt_mgmt.h src/rfkill.h
 src/tui_common.o: src/tui_common.c src/tui_common.h
 	$(CC) $(ALL_CFLAGS) $(NCURSES_CFLAGS) -c -o $@ src/tui_common.c
 
-src/curvenet_cli.o: src/curvenet_cli.c src/net_sys.h src/rfkill.h src/wpa_ctrl.h
+src/curvenet_cli.o: src/curvenet_cli.c src/net_sys.h src/rfkill.h src/wpa_ctrl.h src/firewall.h
 	$(CC) $(ALL_CFLAGS) -c -o $@ src/curvenet_cli.c
 
-src/netui_main.o: src/netui_main.c src/net_sys.h src/rfkill.h src/wpa_ctrl.h src/tui_common.h
+src/netui_main.o: src/netui_main.c src/net_sys.h src/rfkill.h src/wpa_ctrl.h src/firewall.h src/tui_common.h
 	$(CC) $(ALL_CFLAGS) $(NCURSES_CFLAGS) -c -o $@ src/netui_main.c
 
 src/curvebt_cli.o: src/curvebt_cli.c src/bt_backend.h src/bt_mgmt.h src/rfkill.h

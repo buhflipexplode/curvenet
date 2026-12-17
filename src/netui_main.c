@@ -7,6 +7,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include "firewall.h"
 #include "net_sys.h"
 #include "rfkill.h"
 #include "tui_common.h"
@@ -18,7 +19,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#define NETUI_VERSION "0.1.0"
+#define NETUI_VERSION "0.2.0"
 
 static volatile sig_atomic_t g_quit = 0;
 
@@ -26,6 +27,74 @@ static void on_sig(int sig)
 {
 	(void)sig;
 	g_quit = 1;
+}
+
+static const char *fw_state_label(const cn_fw_status_t *fw)
+{
+	if (!fw->installed)
+		return "N/A";
+	return fw->active ? "ON" : "OFF";
+}
+
+static void format_header_with_fw(char *buf, size_t cap, const char *base,
+				  const cn_fw_status_t *fw)
+{
+	if (fw->installed && fw->ssh_allowed)
+		snprintf(buf, cap, "%s | Firewall: %s (SSH:ON)",
+			 base, fw_state_label(fw));
+	else
+		snprintf(buf, cap, "%s | Firewall: %s",
+			 base, fw_state_label(fw));
+}
+
+static void toggle_firewall_modal(void)
+{
+	cn_fw_status_t fw;
+	char err[256] = "";
+
+	cn_fw_get_status(&fw);
+	if (!fw.installed) {
+		tui_message_box("Firewall (N/A)",
+				"nftables is not installed. Run: repoc-extra install nftables",
+				1);
+		return;
+	}
+	if (fw.active) {
+		if (cn_fw_disable(err, sizeof(err)) == 0)
+			tui_message_box("Firewall", "Firewall disabled (inet curve_firewall).", 0);
+		else
+			tui_message_box("Firewall Error", err[0] ? err : "Failed to disable firewall.", 1);
+	} else {
+		if (cn_fw_enable(err, sizeof(err)) == 0)
+			tui_message_box("Firewall", "Firewall enabled (inet curve_firewall).", 0);
+		else
+			tui_message_box("Firewall Error", err[0] ? err : "Failed to enable firewall.", 1);
+	}
+}
+
+static void toggle_ssh_modal(void)
+{
+	cn_fw_status_t fw;
+	char err[256] = "";
+
+	cn_fw_get_status(&fw);
+	if (!fw.installed) {
+		tui_message_box("Firewall (N/A)",
+				"nftables is not installed. Run: repoc-extra install nftables",
+				1);
+		return;
+	}
+	if (fw.ssh_allowed) {
+		if (cn_fw_deny_ssh(err, sizeof(err)) == 0)
+			tui_message_box("Firewall SSH", "Inbound SSH (tcp/22) denied.", 0);
+		else
+			tui_message_box("Firewall Error", err[0] ? err : "Failed to deny SSH.", 1);
+	} else {
+		if (cn_fw_allow_ssh(err, sizeof(err)) == 0)
+			tui_message_box("Firewall SSH", "Inbound SSH (tcp/22) allowed.", 0);
+		else
+			tui_message_box("Firewall Error", err[0] ? err : "Failed to allow SSH.", 1);
+	}
 }
 
 static const char *bars_str(int bars)
@@ -234,6 +303,7 @@ static void screen_interfaces(void)
 {
 	cn_iface_t ifaces[CN_MAX_IFACES];
 	cn_sysinfo_t sys;
+	cn_fw_status_t fw;
 	size_t count = 0;
 	int sel = 0;
 	int ws = 0, wh = 0, wf = 0;
@@ -241,21 +311,24 @@ static void screen_interfaces(void)
 
 	while (!g_quit) {
 		int maxy, maxx, bh, bw, by, bx, ch;
+		char hdr[128];
 		size_t i;
 		WINDOW *win;
 
 		if (need_refresh) {
 			count = cn_list_ifaces(ifaces, CN_MAX_IFACES);
 			cn_get_sysinfo(&sys);
+			cn_fw_get_status(&fw);
 			(void)cn_rfkill_get(CN_RFKILL_WLAN, &ws, &wh, &wf);
 			if (sel >= (int)count) sel = count > 0 ? (int)count - 1 : 0;
 			need_refresh = 0;
 		}
 
 		getmaxyx(stdscr, maxy, maxx);
+		format_header_with_fw(hdr, sizeof(hdr), "netui - Interfaces & Status", &fw);
 		tui_draw_backdrop(
-			"Curve Linux Network TUI - Interfaces & Status",
-			"Up/Down: Select | d: Renew DHCP (dhcpcd) | t: Toggle Wi-Fi Radio | r: Refresh | Esc/q: Back");
+			hdr,
+			"d: DHCP | t: Radio | f: Firewall | S: SSH | r: Refresh | Esc/q: Back");
 
 		bh = maxy - 4;
 		bw = maxx - 6;
@@ -268,9 +341,11 @@ static void screen_interfaces(void)
 		if (!win)
 			break;
 
-		mvwprintw(win, 1, 2, "Hostname: %-20s  Wi-Fi Radio: %s",
+		mvwprintw(win, 1, 2, "Hostname: %-16.16s  Wi-Fi: %-5s  Firewall: %-3s (SSH:%s)",
 			  sys.hostname,
-			  !wf ? "n/a" : (wh ? "HARD-BLOCKED" : (ws ? "OFF" : "ON")));
+			  !wf ? "n/a" : (wh ? "HARD" : (ws ? "OFF" : "ON")),
+			  fw_state_label(&fw),
+			  !fw.installed ? "n/a" : (fw.ssh_allowed ? "ON" : "OFF"));
 		mvwprintw(win, 2, 2, "Gateway : %-20s  DNS: %s%s%s",
 			  sys.gateway[0] ? sys.gateway : "(none)",
 			  sys.dns_count > 0 ? sys.dns[0] : "(none)",
@@ -323,6 +398,12 @@ static void screen_interfaces(void)
 			if (cn_rfkill_set(CN_RFKILL_WLAN, ws ? 0 : 1) < 0)
 				tui_message_box("Wi-Fi Radio", "Failed to toggle rfkill.", 1);
 			need_refresh = 1;
+		} else if (ch == 'f' || ch == 'F') {
+			toggle_firewall_modal();
+			need_refresh = 1;
+		} else if (ch == 'S') {
+			toggle_ssh_modal();
+			need_refresh = 1;
 		} else if ((ch == 'd' || ch == 'D') && count > 0) {
 			char err[256] = "";
 			if (cn_trigger_dhcpcd(ifaces[sel].name, err, sizeof(err)) == 0)
@@ -358,10 +439,92 @@ static void screen_hostname(void)
 	}
 }
 
+static void screen_firewall(void)
+{
+	int sel = 0;
+
+	while (!g_quit) {
+		cn_fw_status_t fw;
+		int maxy, maxx, h = 15, w = 62, ch;
+		char hdr[128];
+		const char *items[3];
+		WINDOW *win;
+		int i;
+
+		cn_fw_get_status(&fw);
+		items[0] = fw.active ? "Disable firewall (nftables)" : "Enable firewall (nftables)";
+		items[1] = fw.ssh_allowed ? "Deny inbound SSH (tcp/22)" : "Allow inbound SSH (tcp/22)";
+		items[2] = "Back";
+
+		getmaxyx(stdscr, maxy, maxx);
+		if (w > maxx - 4) w = maxx - 4;
+		if (h > maxy - 2) h = maxy - 2;
+
+		format_header_with_fw(hdr, sizeof(hdr), "netui - Host Firewall", &fw);
+		tui_draw_backdrop(
+			hdr,
+			"Up/Down: Select | Enter: Run | f: Toggle Firewall | S: Toggle SSH | Esc/q: Back");
+
+		win = tui_make_box(h, w, (maxy - h) / 2, (maxx - w) / 2, "Firewall & SSH (nftables)");
+		if (!win)
+			break;
+
+		if (!fw.installed) {
+			wattron(win, COLOR_PAIR(CP_WARN) | A_BOLD);
+			mvwprintw(win, 2, 3, "Status : N/A (nftables not installed)");
+			wattroff(win, COLOR_PAIR(CP_WARN) | A_BOLD);
+			mvwprintw(win, 3, 3, "Hint   : repoc-extra install nftables");
+		} else {
+			mvwprintw(win, 2, 3, "Status : %-4s  (table=%s, rsv=%s)",
+				  fw.active ? "ON" : "OFF",
+				  fw.table_loaded ? "loaded" : "unloaded",
+				  fw.service_enabled ? "enabled" : "disabled");
+			mvwprintw(win, 3, 3, "SSH 22 : %-7s  Config: %.*s",
+				  fw.ssh_allowed ? "allowed" : "denied",
+				  w > 36 ? w - 34 : 10, fw.conf_path);
+		}
+		mvwhline(win, 5, 2, ACS_HLINE, w - 4);
+
+		for (i = 0; i < 3; i++) {
+			if (i == sel)
+				wattron(win, COLOR_PAIR(CP_HIGHLIGHT) | A_BOLD);
+			mvwhline(win, 7 + i, 3, ' ', w - 6);
+			mvwprintw(win, 7 + i, 4, "%s", items[i]);
+			if (i == sel)
+				wattroff(win, COLOR_PAIR(CP_HIGHLIGHT) | A_BOLD);
+		}
+
+		wnoutrefresh(win);
+		doupdate();
+
+		ch = wgetch(win);
+		delwin(win);
+
+		if (ch == 27 || ch == 'q' || ch == 'Q') {
+			break;
+		} else if (ch == KEY_UP || ch == 'k') {
+			sel = (sel + 2) % 3;
+		} else if (ch == KEY_DOWN || ch == 'j' || ch == '\t') {
+			sel = (sel + 1) % 3;
+		} else if (ch == 'f' || ch == 'F') {
+			toggle_firewall_modal();
+		} else if (ch == 'S') {
+			toggle_ssh_modal();
+		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+			if (sel == 0)
+				toggle_firewall_modal();
+			else if (sel == 1)
+				toggle_ssh_modal();
+			else
+				break;
+		}
+	}
+}
+
 static void usage(FILE *fp)
 {
 	fprintf(fp,
-		"Usage: netui [connect | status | hostname]\n"
+		"Usage: netui [connect | status | hostname | firewall]\n"
 		"       netui -h | --help | -V | --version\n");
 }
 
@@ -371,6 +534,7 @@ int main(int argc, char **argv)
 		"Activate a Wi-Fi connection",
 		"Interfaces & IP status",
 		"Set system hostname",
+		"Firewall & SSH settings",
 		"Quit"
 	};
 	int sel = 0;
@@ -403,27 +567,36 @@ int main(int argc, char **argv)
 			screen_hostname();
 			tui_shutdown();
 			return 0;
+		} else if (strcmp(argv[1], "firewall") == 0) {
+			screen_firewall();
+			tui_shutdown();
+			return 0;
 		}
 	}
 
 	while (!g_quit) {
-		int maxy, maxx, h = 13, w = 50, i, ch;
+		cn_fw_status_t fw;
+		char hdr[128];
+		int maxy, maxx, h = 14, w = 54, i, ch;
 		WINDOW *win;
 
+		cn_fw_get_status(&fw);
 		getmaxyx(stdscr, maxy, maxx);
 		if (w > maxx - 4) w = maxx - 4;
 		if (h > maxy - 2) h = maxy - 2;
 
+		format_header_with_fw(hdr, sizeof(hdr),
+				      "Curve Linux Network TUI (netui)", &fw);
 		tui_draw_backdrop(
-			"Curve Linux NetworkManager TUI (netui)",
-			"Up/Down: Navigate | Enter: Select | Tab: Next | Esc/q: Quit");
+			hdr,
+			"Enter: Select | f: Firewall | S: SSH | Esc/q: Quit");
 
 		win = tui_make_box(h, w, (maxy - h) / 2, (maxx - w) / 2, "netui");
 		if (!win)
 			break;
 
 		mvwprintw(win, 2, 3, "Please select an option:");
-		for (i = 0; i < 4; i++) {
+		for (i = 0; i < 5; i++) {
 			if (i == sel)
 				wattron(win, COLOR_PAIR(CP_HIGHLIGHT) | A_BOLD);
 			mvwhline(win, 4 + i, 3, ' ', w - 6);
@@ -431,7 +604,9 @@ int main(int argc, char **argv)
 			if (i == sel)
 				wattroff(win, COLOR_PAIR(CP_HIGHLIGHT) | A_BOLD);
 		}
-		mvwprintw(win, h - 2, 3, "wpa_supplicant + dhcpcd (0BSD core)");
+		mvwprintw(win, h - 2, 3, "Firewall: %-3s  SSH: %-3s  (f/S to toggle)",
+			  fw_state_label(&fw),
+			  !fw.installed ? "n/a" : (fw.ssh_allowed ? "ON" : "OFF"));
 		wnoutrefresh(win);
 		doupdate();
 
@@ -441,9 +616,13 @@ int main(int argc, char **argv)
 		if (ch == 27 || ch == 'q' || ch == 'Q') {
 			break;
 		} else if (ch == KEY_UP || ch == 'k') {
-			sel = (sel + 3) % 4;
+			sel = (sel + 4) % 5;
 		} else if (ch == KEY_DOWN || ch == 'j' || ch == '\t') {
-			sel = (sel + 1) % 4;
+			sel = (sel + 1) % 5;
+		} else if (ch == 'f' || ch == 'F') {
+			toggle_firewall_modal();
+		} else if (ch == 'S') {
+			toggle_ssh_modal();
 		} else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
 			if (sel == 0)
 				screen_wifi();
@@ -451,6 +630,8 @@ int main(int argc, char **argv)
 				screen_interfaces();
 			else if (sel == 2)
 				screen_hostname();
+			else if (sel == 3)
+				screen_firewall();
 			else
 				break;
 		}

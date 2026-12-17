@@ -7,6 +7,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include "firewall.h"
 #include "net_sys.h"
 #include "rfkill.h"
 #include "wpa_ctrl.h"
@@ -16,7 +17,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#define CURVENET_VERSION "0.1.0"
+#define CURVENET_VERSION "0.2.0"
 
 static void usage(FILE *fp)
 {
@@ -28,6 +29,7 @@ static void usage(FILE *fp)
 		"  curvenet wifi disconnect [<iface>]\n"
 		"  curvenet wifi forget <ssid> [<iface>]\n"
 		"  curvenet radio [wifi|bt] [on|off]\n"
+		"  curvenet firewall [status | enable | disable | allow-ssh | deny-ssh]\n"
 		"  curvenet hostname [<new-hostname>]\n"
 		"  curvenet -h | --help | -V | --version\n");
 }
@@ -47,11 +49,13 @@ static int cmd_status(void)
 {
 	cn_iface_t ifaces[CN_MAX_IFACES];
 	cn_sysinfo_t sys;
+	cn_fw_status_t fw;
 	size_t n = cn_list_ifaces(ifaces, CN_MAX_IFACES);
 	size_t i;
 	int ws = 0, wh = 0, wf = 0, bs = 0, bh = 0, bf = 0;
 
 	cn_get_sysinfo(&sys);
+	cn_fw_get_status(&fw);
 	(void)cn_rfkill_get(CN_RFKILL_WLAN, &ws, &wh, &wf);
 	(void)cn_rfkill_get(CN_RFKILL_BLUETOOTH, &bs, &bh, &bf);
 
@@ -68,9 +72,16 @@ static int cmd_status(void)
 			printf("%s%s", i ? ", " : "", sys.dns[i]);
 		printf("\n");
 	}
-	printf("Radio    : wifi=%s bt=%s\n\n",
+	printf("Radio    : wifi=%s bt=%s\n",
 	       !wf ? "n/a" : (wh ? "hard-blocked" : (ws ? "off" : "on")),
 	       !bf ? "n/a" : (bh ? "hard-blocked" : (bs ? "off" : "on")));
+	if (!fw.installed) {
+		printf("Firewall : N/A (nftables not installed)\n\n");
+	} else {
+		printf("Firewall : %s (ssh=%s)\n\n",
+		       fw.active ? "ON" : "OFF",
+		       fw.ssh_allowed ? "allowed" : "denied");
+	}
 
 	printf("%-14s %-6s %-8s %-17s %-16s %s\n",
 	       "INTERFACE", "TYPE", "STATE", "MAC", "IPV4", "INFO");
@@ -322,6 +333,67 @@ static int cmd_radio(int argc, char **argv)
 	}
 }
 
+static int cmd_firewall(int argc, char **argv)
+{
+	const char *sub = (argc > 0) ? argv[0] : "status";
+	char err[256] = "";
+
+	if (strcmp(sub, "status") == 0) {
+		cn_fw_status_t st;
+		cn_fw_get_status(&st);
+		if (!st.installed) {
+			printf("Firewall : N/A (nftables not installed)\n");
+			printf("Hint     : %s\n", CN_FW_INSTALL_HINT);
+			return 0;
+		}
+		printf("Firewall : %s\n", st.active ? "ON" : "OFF");
+		printf("Table    : %s (inet curve_firewall)\n",
+		       st.table_loaded ? "loaded" : "not loaded");
+		printf("Service  : %s (nftables)\n",
+		       st.service_enabled ? "enabled" : "disabled");
+		printf("SSH (22) : %s\n",
+		       st.ssh_allowed ? "allowed" : "denied");
+		printf("Config   : %s\n", st.conf_path);
+		return 0;
+	}
+	if (strcmp(sub, "enable") == 0) {
+		if (cn_fw_enable(err, sizeof(err)) != 0) {
+			fprintf(stderr, "curvenet: %s\n", err);
+			return 1;
+		}
+		printf("Firewall enabled (inet curve_firewall)\n");
+		return 0;
+	}
+	if (strcmp(sub, "disable") == 0) {
+		if (cn_fw_disable(err, sizeof(err)) != 0) {
+			fprintf(stderr, "curvenet: %s\n", err);
+			return 1;
+		}
+		printf("Firewall disabled\n");
+		return 0;
+	}
+	if (strcmp(sub, "allow-ssh") == 0) {
+		if (cn_fw_allow_ssh(err, sizeof(err)) != 0) {
+			fprintf(stderr, "curvenet: %s\n", err);
+			return 1;
+		}
+		printf("Firewall SSH (tcp/22): allowed\n");
+		return 0;
+	}
+	if (strcmp(sub, "deny-ssh") == 0) {
+		if (cn_fw_deny_ssh(err, sizeof(err)) != 0) {
+			fprintf(stderr, "curvenet: %s\n", err);
+			return 1;
+		}
+		printf("Firewall SSH (tcp/22): denied\n");
+		return 0;
+	}
+
+	fprintf(stderr,
+		"Usage: curvenet firewall [status | enable | disable | allow-ssh | deny-ssh]\n");
+	return 2;
+}
+
 static int cmd_hostname(int argc, char **argv)
 {
 	cn_sysinfo_t sys;
@@ -356,6 +428,8 @@ int main(int argc, char **argv)
 		return cmd_status();
 	if (strcmp(argv[1], "radio") == 0)
 		return cmd_radio(argc - 2, argv + 2);
+	if (strcmp(argv[1], "firewall") == 0)
+		return cmd_firewall(argc - 2, argv + 2);
 	if (strcmp(argv[1], "hostname") == 0)
 		return cmd_hostname(argc - 2, argv + 2);
 	if (strcmp(argv[1], "wifi") == 0) {

@@ -449,6 +449,180 @@ def run_pty_session(cmd, env, steps):
     return rc, captured.decode("utf-8", errors="replace")
 
 
+def make_mock_firewall(tmpdir):
+    state_file = os.path.join(tmpdir, "fw_state")
+    with open(state_file, "w") as f:
+        f.write("loaded=0\nsvc=0\nreloads=0\n")
+    conf_file = os.path.join(tmpdir, "nftables.conf")
+    with open(conf_file, "w") as f:
+        f.write("# mock nftables.conf\n")
+    nft_dir = os.path.join(tmpdir, "nftables.d")
+    os.makedirs(nft_dir, exist_ok=True)
+    sv_link = os.path.join(tmpdir, "sv_nftables")
+
+    mock_nft = os.path.join(tmpdir, "mock_nft")
+    with open(mock_nft, "w") as f:
+        f.write(f"""#!/bin/sh
+STATE="{state_file}"
+. "$STATE"
+save() {{
+    cat >"$STATE" <<EOF
+loaded=$loaded
+svc=$svc
+reloads=$reloads
+EOF
+}}
+case "$1" in
+-f)
+    loaded=1
+    reloads=$((reloads + 1))
+    save
+    exit 0
+    ;;
+list)
+    [ "$loaded" = "1" ] && exit 0 || exit 1
+    ;;
+delete)
+    loaded=0
+    save
+    exit 0
+    ;;
+esac
+exit 1
+""")
+    os.chmod(mock_nft, 0o755)
+
+    mock_rsv = os.path.join(tmpdir, "mock_rsv")
+    with open(mock_rsv, "w") as f:
+        f.write(f"""#!/bin/sh
+STATE="{state_file}"
+SV="{sv_link}"
+. "$STATE"
+save() {{
+    cat >"$STATE" <<EOF
+loaded=$loaded
+svc=$svc
+reloads=$reloads
+EOF
+}}
+case "$1" in
+enable)
+    svc=1
+    : >"$SV"
+    save
+    exit 0
+    ;;
+disable)
+    svc=0
+    rm -f "$SV"
+    save
+    exit 0
+    ;;
+status)
+    if [ "$svc" = "1" ]; then
+        echo "nftables run"
+        exit 0
+    fi
+    exit 3
+    ;;
+esac
+exit 0
+""")
+    os.chmod(mock_rsv, 0o755)
+
+    return {
+        "CURVENET_NFT_BIN": mock_nft,
+        "CURVENET_RSV_BIN": mock_rsv,
+        "CURVENET_NFT_CONF": conf_file,
+        "CURVENET_NFT_DIR": nft_dir,
+        "CURVENET_NFT_SV": sv_link,
+    }, state_file, nft_dir
+
+
+def test_firewall_cli(base_env, tmpdir):
+    # 1. Missing nft binary -> clear hint
+    no_fw_env = base_env.copy()
+    no_fw_env["CURVENET_NFT_BIN"] = ""
+    no_fw_env["CURVENET_NFT_SV"] = os.path.join(tmpdir, "no_sv")
+    r = subprocess.run([CURVENET, "firewall", "status"], env=no_fw_env,
+                       capture_output=True, text=True, check=True)
+    assert "N/A" in r.stdout
+    assert "repoc-extra install nftables" in r.stdout
+    r = subprocess.run([CURVENET, "firewall", "enable"], env=no_fw_env,
+                       capture_output=True, text=True)
+    assert r.returncode != 0
+    assert "repoc-extra install nftables" in r.stderr
+
+    # 2. Mock nft + rsv lifecycle
+    fw_vars, state_file, nft_dir = make_mock_firewall(tmpdir)
+    fw_env = base_env.copy()
+    fw_env.update(fw_vars)
+
+    r = subprocess.run([CURVENET, "firewall", "status"], env=fw_env,
+                       capture_output=True, text=True, check=True)
+    assert "Firewall : OFF" in r.stdout
+    assert "SSH (22) : denied" in r.stdout
+
+    r = subprocess.run([CURVENET, "firewall", "enable"], env=fw_env,
+                       capture_output=True, text=True, check=True)
+    assert "Firewall enabled" in r.stdout
+
+    r = subprocess.run([CURVENET, "firewall", "status"], env=fw_env,
+                       capture_output=True, text=True, check=True)
+    assert "Firewall : ON" in r.stdout
+    assert "Table    : loaded" in r.stdout
+    assert "Service  : enabled" in r.stdout
+
+    r = subprocess.run([CURVENET, "firewall", "allow-ssh"], env=fw_env,
+                       capture_output=True, text=True, check=True)
+    assert "allowed" in r.stdout
+    ssh_file = os.path.join(nft_dir, "20-ssh.nft")
+    assert os.path.isfile(ssh_file)
+    with open(ssh_file) as f:
+        assert "tcp dport 22 accept" in f.read()
+    with open(state_file) as f:
+        assert "reloads=2" in f.read()
+
+    r = subprocess.run([CURVENET, "firewall", "deny-ssh"], env=fw_env,
+                       capture_output=True, text=True, check=True)
+    assert "denied" in r.stdout
+    assert not os.path.exists(ssh_file)
+    with open(state_file) as f:
+        assert "reloads=3" in f.read()
+
+    r = subprocess.run([CURVENET, "firewall", "disable"], env=fw_env,
+                       capture_output=True, text=True, check=True)
+    assert "Firewall disabled" in r.stdout
+    r = subprocess.run([CURVENET, "firewall", "status"], env=fw_env,
+                       capture_output=True, text=True, check=True)
+    assert "Firewall : OFF" in r.stdout
+    print("PASS: curvenet firewall CLI (N/A hint, enable, disable, allow-ssh, deny-ssh)")
+    return fw_env
+
+
+def test_netui_firewall_pty(fw_env):
+    rc, out = run_pty_session(
+        [NETUI],
+        fw_env,
+        [
+            (b"f", 0.25),   # Enable firewall
+            (b"\r", 0.20),  # Dismiss OK modal
+            (b"S", 0.25),   # Allow SSH
+            (b"\r", 0.20),  # Dismiss OK modal
+            (b"f", 0.25),   # Disable firewall
+            (b"\r", 0.20),  # Dismiss OK modal
+            (b"q", 0.20),   # Quit
+        ],
+    )
+    assert rc == 0, f"netui firewall PTY exited with {rc}"
+    assert "Firewall: OFF" in out
+    assert "Firewall enabled" in out
+    assert "Inbound SSH (tcp/22) allowed" in out
+    assert "SSH:ON" in out
+    assert "Firewall disabled" in out
+    print("PASS: netui interactive PTY firewall & SSH toggles")
+
+
 def test_curvenet_cli(env, wpa):
     r = subprocess.run([CURVENET, "status"], env=env, capture_output=True, text=True, check=True)
     assert "curve-test" in r.stdout
@@ -615,8 +789,9 @@ def main():
         btctl = make_mock_bluetoothctl(tmpdir)
 
         try:
-            # 1. CLI Wi-Fi + system tests
+            # 1. CLI Wi-Fi + system + firewall tests
             test_curvenet_cli(base_env, wpa)
+            fw_env = test_firewall_cli(base_env, tmpdir)
 
             # 2. CLI Core-MGMT Bluetooth tests
             mgmt_env = base_env.copy()
@@ -630,8 +805,9 @@ def main():
             bz_env["CURVEBT_BLUETOOTHCTL"] = btctl
             test_curvebt_bluez(bz_env)
 
-            # 4. PTY TUI tests (netui + bttui on both backends)
+            # 4. PTY TUI tests (netui + firewall + bttui on both backends)
             test_netui_pty(base_env, wpa)
+            test_netui_firewall_pty(fw_env)
             test_bttui_pty_bluez(bz_env)
             test_bttui_pty_mgmt(mgmt_env)
         finally:
